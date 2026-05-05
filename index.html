@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>Battery Drainer with Live Log</title>
+    <style>
+        body { 
+            background: #000; 
+            color: #0f0; 
+            font-family: 'Courier New', monospace; 
+            margin: 0; 
+            overflow: hidden; 
+            display: flex;
+        }
+        /* メイン描画エリア */
+        .main-content { flex: 1; position: relative; text-align: center; }
+        /* ログウィンドウのスタイル */
+        #log-window {
+            width: 350px;
+            background: rgba(0, 20, 0, 0.9);
+            border-left: 2px solid #0f0;
+            height: 100vh;
+            overflow-y: auto;
+            padding: 10px;
+            box-sizing: border-box;
+            font-size: 12px;
+            text-align: left;
+            box-shadow: -5px 0 15px rgba(0, 255, 0, 0.2);
+        }
+        .log-entry { margin-bottom: 5px; border-bottom: 1px solid #030; padding-bottom: 2px; }
+        .log-time { color: #888; margin-right: 5px; }
+        .log-msg-cpu { color: #ff4444; }
+        .log-msg-mem { color: #4444ff; }
+        
+        canvas { position: absolute; top: 0; left: 0; z-index: -1; width: 100%; height: 100%; }
+        .status-ui { margin-top: 20%; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <div class="main-content">
+        <div class="status-ui">
+            <h1>STRESS TEST ACTIVE</h1>
+            <p>CPU Cores: <span id="cores">0</span></p>
+            <p>GPU Load: <span style="color: #ff0;">MAX</span></p>
+        </div>
+        <canvas id="canvas"></canvas>
+    </div>
+
+    <!-- ログ表示エリア -->
+    <div id="log-window">
+        <div style="position: sticky; top: 0; background: #000; padding: 5px; border-bottom: 1px solid #0f0;">
+            SYSTEM LOG [POWER_DRAIN_MODE]
+        </div>
+        <div id="log-container"></div>
+    </div>
+
+    <script>
+        const logContainer = document.getElementById('log-container');
+        const coreCount = navigator.hardwareConcurrency || 4;
+        document.getElementById('cores').innerText = coreCount;
+
+        // ログ出力関数
+        function addLog(message, className = '') {
+            const entry = document.createElement('div');
+            entry.className = 'log-entry';
+            const now = new Date();
+            const timeStr = `${now.getHours()}:${now.getMinutes()}:${now.getSeconds()}.${now.getMilliseconds()}`;
+            entry.innerHTML = `<span class="log-time">[${timeStr}]</span><span class="${className}">${message}</span>`;
+            logContainer.prepend(entry); // 最新を上に
+            if (logContainer.childNodes.length > 50) logContainer.lastChild.remove(); // 負荷軽減のため50件制限
+        }
+
+        // 1. CPU負荷 (Web Workers)
+        const workerCode = `
+            setInterval(() => {
+                let x = 0;
+                for(let i=0; i<1000000; i++) { x += Math.sqrt(Math.random()); }
+                postMessage("heavy_calc_done");
+            }, 100);
+        `;
+        const blob = new Blob([workerCode], { type: 'application/javascript' });
+        const workerUrl = URL.createObjectURL(blob);
+
+        for (let i = 0; i < coreCount; i++) {
+            const w = new Worker(workerUrl);
+            w.onmessage = () => addLog(`CPU Core ${i+1}: Heavy Calculation Cycle`, 'log-msg-cpu');
+            addLog(`Worker ${i+1} initialized.`);
+        }
+
+        // 2. GPU負荷 (Canvas)
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function render() {
+            for (let i = 0; i < 500; i++) {
+                ctx.fillStyle = `hsla(${Math.random()*360}, 100%, 50%, 0.5)`;
+                ctx.beginPath();
+                ctx.arc(Math.random()*canvas.width, Math.random()*canvas.height, 20, 0, Math.PI*2);
+                ctx.fill();
+            }
+            requestAnimationFrame(render);
+        }
+        render();
+        addLog("GPU Render Loop Started (requestAnimationFrame)");
+
+        // 3. メモリ負荷
+        setInterval(() => {
+            const size = 1000000;
+            let data = new Array(size).fill("DUMMY_DATA_FOR_DRAINING").map(s => s + Math.random());
+            addLog(`Memory: Allocated ${size} strings & GC Triggered`, 'log-msg-mem');
+            data = null;
+        }, 2000);
+    </script>
+</body>
+</html>
